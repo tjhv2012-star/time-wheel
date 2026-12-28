@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex"><meta name="referrer" content="no-referrer">
+<title>בחירת יום ושעה</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+:root{--bg:var(--tg-theme-bg-color,#fff);--ink:var(--tg-theme-text-color,#26231f);--btn:var(--tg-theme-button-color,#1f6f8b);--btnink:var(--tg-theme-button-text-color,#fff);--band:color-mix(in srgb,var(--btn) 16%,transparent)}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;background:var(--bg);color:var(--ink);font:17px/1.5 system-ui,"Segoe UI",Roboto,Arial,sans-serif;display:flex;flex-direction:column;justify-content:center;padding:20px 16px;user-select:none;-webkit-user-select:none}
+main{width:100%;max-width:420px;margin:auto}
+h1{font-size:20px;margin:0 0 8px;text-align:center}
+.wheels{position:relative;display:grid;grid-template-columns:2.2fr 1fr auto 1fr;align-items:center;margin:0 0 16px;direction:ltr}
+.wheels:before{content:"";position:absolute;inset:96px 0;background:var(--band);border-radius:12px}
+.wheel{position:relative;height:240px;overflow-y:auto;overscroll-behavior:contain;scroll-snap-type:y mandatory;scrollbar-width:none;padding:96px 0;-webkit-mask:linear-gradient(transparent,#000 40%,#000 60%,transparent);mask:linear-gradient(transparent,#000 40%,#000 60%,transparent)}
+.wheel::-webkit-scrollbar{display:none}.wheel:focus-visible{outline:3px solid var(--btn);border-radius:12px}
+.wheel div{height:48px;line-height:48px;text-align:center;scroll-snap-align:center;font-size:22px;direction:rtl;white-space:nowrap;cursor:pointer}
+.colon{position:relative;font-size:24px;font-weight:600}
+#sum{text-align:center;margin:0 0 16px;font-weight:600;min-height:1.5em}
+button{width:100%;min-height:52px;border:0;border-radius:12px;background:var(--btn);color:var(--btnink);font:inherit;font-weight:600;cursor:pointer}
+button:disabled{opacity:.45;cursor:default}button:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+</style></head><body><main>
+<h1>מתי להדפיס?</h1>
+<div class="wheels"><div class="wheel" id="wd" tabindex="0" role="group" aria-label="יום"></div><div class="wheel" id="wh" tabindex="0" role="group" aria-label="שעה"></div><span class="colon" aria-hidden="true">:</span><div class="wheel" id="wm" tabindex="0" role="group" aria-label="דקות"></div></div>
+<p id="sum" aria-live="polite"></p><button id="go">לתזמן</button></main>
+<script>
+const $=i=>document.getElementById(i),pad=n=>String(n).padStart(2,'0'),H=48,DAY=864e5,DAYS=['יום ראשון','יום שני','יום שלישי','יום רביעי','יום חמישי','יום שישי','שבת'],SHORT=['א׳','ב׳','ג׳','ד׳','ה׳','ו׳','שבת'];
+const app=window.Telegram&&Telegram.WebApp,q=new URLSearchParams(location.search),key=/^\d{1,12}$/.test(q.get('k')||'')?q.get('k'):'';
+// כל החישובים בשעון ישראל, גם כשהטלפון בחו"ל. המועד נשמר כאילו הוא UTC, כדי ששעון הקיץ של הטלפון לא ישפיע
+function israel(){const p={};for(const x of new Intl.DateTimeFormat('en-US',{timeZone:'Asia/Jerusalem',hourCycle:'h23',year:'numeric',month:'numeric',day:'numeric',hour:'numeric',minute:'numeric'}).formatToParts(new Date()))p[x.type]=+x.value;return Date.UTC(p.year,p.month-1,p.day,p.hour,p.minute)}
+const first=israel()-israel()%DAY,N=366,wheels=['wd','wh','wm'].map($),pos=e=>Math.max(0,Math.min(e.children.length-1,Math.round(e.scrollTop/H)));
+const calm=matchMedia('(prefers-reduced-motion:reduce)').matches;
+function fill(e,n,f){e.replaceChildren(...Array.from({length:n},(_,i)=>{const d=document.createElement('div');d.textContent=f(i);d.onclick=()=>e.scrollTo({top:i*H,behavior:calm?'auto':'smooth'});return d}))}
+const dm=d=>d.getUTCDate()+'/'+(d.getUTCMonth()+1);
+fill($('wd'),N,i=>{const d=new Date(first+i*DAY);return i==0?'היום':i==1?'מחר':SHORT[d.getUTCDay()]+' '+dm(d)});fill($('wh'),24,pad);fill($('wm'),60,pad);
+const chosen=()=>first+pos($('wd'))*DAY+pos($('wh'))*36e5+pos($('wm'))*6e4;
+function text(t){const d=new Date(t),n=pos($('wd')),y=d.getUTCFullYear()!=new Date(first).getUTCFullYear()?'/'+d.getUTCFullYear():'';return(n==0?'היום':n==1?'מחר':DAYS[d.getUTCDay()]+' '+dm(d)+y)+' ב-'+pad(d.getUTCHours())+':'+pad(d.getUTCMinutes())}
+const ready=()=>!!(app&&app.initData!==undefined&&app.platform!='unknown'&&key);
+let last=0,sent=false;
+function sum(){const t=chosen(),ok=t>israel();$('sum').textContent=!ready()?'הדף הזה נפתח רק מתוך הבוט':ok?'יודפס '+text(t):'השעה הזו כבר עברה';$('go').disabled=!ok||!ready()||sent;
+ if(last&&last!=t&&app&&app.isVersionAtLeast&&app.isVersionAtLeast('6.1'))app.HapticFeedback.selectionChanged();last=t}
+function put(t){const v=[Math.floor((t-first)/DAY),new Date(t).getUTCHours(),new Date(t).getUTCMinutes()];wheels.forEach((e,i)=>e.scrollTop=v[i]*H)}
+wheels.forEach(e=>{e.onscroll=sum;e.onkeydown=v=>{const s={ArrowDown:1,ArrowUp:-1,PageDown:5,PageUp:-5}[v.key];if(s){v.preventDefault();e.scrollTop=(pos(e)+s)*H}}});
+const s=(q.get('t')||'').match(/^(\d\d)(\d\d)(\d\d)(\d\d)(\d\d)$/);let start=first+DAY+7*36e5;
+if(s){const t=Date.UTC(2000+ +s[1],s[2]-1,+s[3],+s[4],+s[5]);if(t>=first&&t<first+N*DAY)start=t}
+put(start);sum();setInterval(sum,15000);
+$('go').onclick=()=>{const t=chosen();if(t<=israel()||sent)return sum();const d=new Date(t);sent=true;$('go').disabled=true;
+ app.sendData('w1:'+key+':'+pad(d.getUTCFullYear()%100)+pad(d.getUTCMonth()+1)+pad(d.getUTCDate())+pad(d.getUTCHours())+pad(d.getUTCMinutes()))};
+if(app){app.ready();app.expand();if(app.isVersionAtLeast&&app.isVersionAtLeast('7.7'))app.disableVerticalSwipes()}
+</script></body></html>
